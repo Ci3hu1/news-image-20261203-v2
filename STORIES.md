@@ -79,7 +79,7 @@ Poster: crashing chart, coin — pin -74.00, 40.70
 
 ### 29. González returns from exile — LatAm — TODAY — AP/Straits Times, 3 December 2026
 
-### 30. Mexico arrests 4 mayors — LatAm — TODAY — Bloomberg, 3 December 2026
+### 30. Mexico arrests four mayors — LatAm — TODAY — Bloomberg, 3 December 2026
 
 ### 31. Haiti forces retake power plant + coast guard HQ — LatAm — TODAY — UPI/Miami Herald, 3 December 2026
 

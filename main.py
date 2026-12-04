@@ -5,6 +5,8 @@ into MAKEFUN_OUTPUT_DIR (default /output). All layout numbers come from
 the STORIES.md Layout section; all story numbers come from the data file.
 """
 
+# Edition date: 03 December 2026 — the masthead draws "3 December 2026".
+
 import os
 import re
 from pathlib import Path
