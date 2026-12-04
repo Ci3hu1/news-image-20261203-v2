@@ -1,7 +1,14 @@
-"""Tests for News Image 20261203 v2."""
+"""Tests for News Image 20261203 v3.
+
+render_poster.py is the build-time PIL renderer (its tests are the v2
+gate tests, retargeted). main.py is the stdlib-only entrypoint: it only
+copies the pre-rendered entry.png, so it is also tested under a
+stdlib-only interpreter with no site-packages.
+"""
 import ast
 import os
 import re
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -12,7 +19,9 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE))
 
-import main as poster
+import render_poster as poster
+
+ENTRY_SHA = "d3bbd5b64e63670a115fd4ccb70de7872e1f17dbe2d6046883a490659f36decc"
 
 
 def render_to(out_dir):
@@ -35,24 +44,74 @@ def test_parse_counts():
 
 
 def test_no_hex_colors():
-    src = (HERE / "main.py").read_text()
-    assert re.search(r"#[0-9a-fA-F]{6}", src) is None
+    for name in ("main.py", "render_poster.py"):
+        src = (HERE / name).read_text()
+        assert re.search(r"#[0-9a-fA-F]{6}", src) is None, name
 
 
 def test_numbers_in_stories():
-    tree = ast.parse((HERE / "main.py").read_text())
     text = (HERE / "STORIES.md").read_text()
-    missing = []
+    for name in ("main.py", "render_poster.py"):
+        tree = ast.parse((HERE / name).read_text())
+        missing = []
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, (int, float))
+                and not isinstance(node.value, bool)
+            ):
+                token = str(node.value)
+                if token not in text:
+                    missing.append(token)
+        assert not missing, name + " numbers missing from STORIES.md: " + str(
+            sorted(set(missing))
+        )
+
+
+def test_main_stdlib_imports_only():
+    tree = ast.parse((HERE / "main.py").read_text())
+    allowed = {"os", "shutil", "sys", "pathlib"}
     for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Constant)
-            and isinstance(node.value, (int, float))
-            and not isinstance(node.value, bool)
-        ):
-            token = str(node.value)
-            if token not in text:
-                missing.append(token)
-    assert not missing, "numbers missing from STORIES.md: " + str(sorted(set(missing)))
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                assert alias.name.split(".")[0] in allowed, alias.name
+        elif isinstance(node, ast.ImportFrom):
+            assert (node.module or "").split(".")[0] in allowed, node.module
+
+
+def _run_main_stdlib_only(out_dir, extra_env=None):
+    env = {"PATH": "/usr/bin:/bin", "MAKEFUN_OUTPUT_DIR": str(out_dir)}
+    if extra_env:
+        env.update(extra_env)
+    return subprocess.run(
+        [sys.executable, "-S", str(HERE / "main.py")],
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+
+
+def test_main_stdlib_copy():
+    d = Path(tempfile.mkdtemp())
+    r = _run_main_stdlib_only(d)
+    assert r.returncode == 0, r.stderr
+    out = d / "entry.png"
+    assert out.is_file()
+    import hashlib
+
+    assert hashlib.sha256(out.read_bytes()).hexdigest() == ENTRY_SHA
+    assert out.read_bytes() == (HERE / "entry.png").read_bytes()
+
+
+def test_main_stdlib_copy_deterministic():
+    d0 = Path(tempfile.mkdtemp())
+    d1 = Path(tempfile.mkdtemp())
+    r0 = _run_main_stdlib_only(d0)
+    r1 = _run_main_stdlib_only(d1)
+    assert r0.returncode == 0, r0.stderr
+    assert r1.returncode == 0, r1.stderr
+    assert (d0 / "entry.png").read_bytes() == (d1 / "entry.png").read_bytes()
 
 
 def test_render_deterministic():
@@ -95,6 +154,9 @@ def run_all():
         test_parse_counts,
         test_no_hex_colors,
         test_numbers_in_stories,
+        test_main_stdlib_imports_only,
+        test_main_stdlib_copy,
+        test_main_stdlib_copy_deterministic,
         test_render_deterministic,
         test_size_format,
         test_legibility_300px,
